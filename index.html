@@ -686,7 +686,7 @@
             return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         }
 
-        let state = { periods: {}, updatedAt: 0 };
+        let state = { periods: {}, updatedAt: 0, geminiApiKey: '', geminiApiKeyUpdatedAt: 0 };
         let currentPeriod = getCurrentMonthKey();
         let overviewChart = null;
         let allocationChart = null;
@@ -864,6 +864,8 @@
             const safe = raw && typeof raw === 'object' ? raw : { periods: {} };
             if (!safe.periods || typeof safe.periods !== 'object') safe.periods = {};
             if (typeof safe.updatedAt !== 'number') safe.updatedAt = 0;
+            if (typeof safe.geminiApiKey !== 'string') safe.geminiApiKey = '';
+            if (typeof safe.geminiApiKeyUpdatedAt !== 'number') safe.geminiApiKeyUpdatedAt = 0;
             Object.keys(safe.periods).forEach(k => {
                 const p = safe.periods[k] || {};
                 p.cash = Array.isArray(p.cash) ? p.cash : [];
@@ -933,12 +935,31 @@
         }
 
         function mergeStatesByPeriod(localState, cloudState) {
-            const merged = { periods: {}, updatedAt: Math.max(Number(localState.updatedAt) || 0, Number(cloudState.updatedAt) || 0) };
+            const merged = {
+                periods: {},
+                updatedAt: Math.max(Number(localState.updatedAt) || 0, Number(cloudState.updatedAt) || 0),
+                geminiApiKey: '',
+                geminiApiKeyUpdatedAt: 0
+            };
+            const lKeyTs = Number(localState.geminiApiKeyUpdatedAt) || 0;
+            const cKeyTs = Number(cloudState.geminiApiKeyUpdatedAt) || 0;
+            let localNewerCount = 0;
+            if (lKeyTs > cKeyTs && localState.geminiApiKey) {
+                merged.geminiApiKey = localState.geminiApiKey;
+                merged.geminiApiKeyUpdatedAt = lKeyTs;
+                localNewerCount++;
+            } else if (cKeyTs > lKeyTs && cloudState.geminiApiKey) {
+                merged.geminiApiKey = cloudState.geminiApiKey;
+                merged.geminiApiKeyUpdatedAt = cKeyTs;
+            } else {
+                merged.geminiApiKey = cloudState.geminiApiKey || localState.geminiApiKey || '';
+                merged.geminiApiKeyUpdatedAt = Math.max(lKeyTs, cKeyTs);
+                if (!cloudState.geminiApiKey && localState.geminiApiKey) localNewerCount++;
+            }
             const allKeys = new Set([
                 ...Object.keys(localState.periods || {}),
                 ...Object.keys(cloudState.periods || {})
             ]);
-            let localNewerCount = 0;
 
             allKeys.forEach(k => {
                 const lp = localState.periods?.[k];
@@ -1544,6 +1565,11 @@
             if (!fbAuth) return;
             try {
                 stopRealtimeSync();
+                localStorage.removeItem(GEMINI_KEY_STORAGE);
+                state.geminiApiKey = '';
+                state.geminiApiKeyUpdatedAt = 0;
+                const keyInput = document.getElementById('gemini-api-key-input');
+                if (keyInput) keyInput.value = '';
                 await fbAuth.signOut();
                 showToast('Đã đăng xuất tài khoản Google');
             } catch (e) {
@@ -1850,8 +1876,19 @@
         let scannedProposals = [];
         let scanWarningText = '';
 
+        function syncGeminiKeyToUI() {
+            const key = state.geminiApiKey || localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_API_KEY;
+            if (key) {
+                localStorage.setItem(GEMINI_KEY_STORAGE, key);
+            }
+            const keyInput = document.getElementById('gemini-api-key-input');
+            if (keyInput && document.activeElement !== keyInput) {
+                keyInput.value = key || '';
+            }
+        }
+
         function openScanModal() {
-            const savedKey = localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_API_KEY;
+            const savedKey = state.geminiApiKey || localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_API_KEY;
             const keyInput = document.getElementById('gemini-api-key-input');
             if (keyInput) keyInput.value = savedKey;
             resetScanModal();
@@ -1862,11 +1899,17 @@
             const val = document.getElementById('gemini-api-key-input').value.trim();
             if (!val) {
                 localStorage.removeItem(GEMINI_KEY_STORAGE);
+                state.geminiApiKey = '';
+                state.geminiApiKeyUpdatedAt = Date.now();
+                saveState();
                 showToast('Đã xóa Gemini API Key', '⚠️');
                 return;
             }
             localStorage.setItem(GEMINI_KEY_STORAGE, val);
-            showToast('Đã lưu Gemini API Key trên máy');
+            state.geminiApiKey = val;
+            state.geminiApiKeyUpdatedAt = Date.now();
+            saveState();
+            showToast(currentUser ? 'Đã lưu Gemini API Key lên tài khoản Google' : 'Đã lưu Gemini API Key trên máy');
         }
 
         function resetScanModal() {
@@ -1919,7 +1962,7 @@
         }
 
         async function analyzeSelectedScreenshots() {
-            const apiKey = (document.getElementById('gemini-api-key-input').value.trim() || localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_API_KEY).trim();
+            const apiKey = (document.getElementById('gemini-api-key-input').value.trim() || state.geminiApiKey || localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_API_KEY).trim();
             if (!apiKey) {
                 showToast('Vui lòng dán Gemini API Key trước', '⚠️');
                 return;
@@ -2013,6 +2056,11 @@ Quy tắc bắt buộc:
                     });
                     if (res.ok) {
                         localStorage.setItem(GEMINI_KEY_STORAGE, apiKey);
+                        if (state.geminiApiKey !== apiKey) {
+                            state.geminiApiKey = apiKey;
+                            state.geminiApiKeyUpdatedAt = Date.now();
+                            saveState();
+                        }
                         const data = await res.json();
                         let text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
                         text = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
@@ -2167,6 +2215,7 @@ Quy tắc bắt buộc:
                 return;
             }
             document.getElementById('period-label').textContent = formatPeriodLabel(currentPeriod);
+            syncGeminiKeyToUI();
             const p = ensurePeriod(currentPeriod);
 
             // 1. Cash
