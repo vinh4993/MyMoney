@@ -603,7 +603,7 @@
                             <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-indigo-600 hover:underline shrink-0">Lấy Key miễn phí ↗</a>
                         </div>
                         <div class="flex gap-2">
-                            <input type="password" id="gemini-api-key-input" placeholder="Dán API Key (bắt đầu bằng AIza...) từ Google AI Studio..."
+                            <input type="password" id="gemini-api-key-input" placeholder="Dán API Key từ Google AI Studio..."
                                 class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
                             <button type="button" onclick="saveGeminiKey()" class="px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl cursor-pointer shrink-0">Lưu key</button>
                         </div>
@@ -1851,11 +1851,7 @@
         let scanWarningText = '';
 
         function openScanModal() {
-            let savedKey = localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_API_KEY;
-            if (savedKey && !savedKey.startsWith('AIza')) {
-                localStorage.removeItem(GEMINI_KEY_STORAGE);
-                savedKey = '';
-            }
+            const savedKey = localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_API_KEY;
             const keyInput = document.getElementById('gemini-api-key-input');
             if (keyInput) keyInput.value = savedKey;
             resetScanModal();
@@ -1925,11 +1921,7 @@
         async function analyzeSelectedScreenshots() {
             const apiKey = (document.getElementById('gemini-api-key-input').value.trim() || localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_API_KEY).trim();
             if (!apiKey) {
-                showToast('Vui lòng dán Gemini API Key (bắt đầu bằng AIza...) trước', '⚠️');
-                return;
-            }
-            if (!apiKey.startsWith('AIza')) {
-                showToast('API Key không hợp lệ — hãy lấy key bắt đầu bằng AIza... từ Google AI Studio', '⚠️');
+                showToast('Vui lòng dán Gemini API Key trước', '⚠️');
                 return;
             }
             if (!selectedScanImages.length) {
