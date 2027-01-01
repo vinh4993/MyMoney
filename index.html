@@ -603,16 +603,28 @@
                             <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-indigo-600 hover:underline shrink-0">Lấy Key miễn phí ↗</a>
                         </div>
                         <div class="flex gap-2">
-                            <input type="password" id="gemini-api-key-input" placeholder="Dán API Key từ Google AI Studio..."
+                            <input type="password" id="gemini-api-key-input" oninput="onGeminiKeyInputChanged()" placeholder="Dán API Key từ Google AI Studio..."
                                 class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                            <button type="button" onclick="saveGeminiKey()" class="px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl cursor-pointer shrink-0">Lưu key</button>
+                            <button type="button" id="btn-verify-gemini-key" onclick="saveGeminiKey()" class="px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl cursor-pointer shrink-0">Lưu & Kiểm tra</button>
                         </div>
                     </div>
 
-                    <label class="block border-2 border-dashed border-indigo-200 hover:border-indigo-400 bg-indigo-50/40 rounded-2xl p-6 text-center cursor-pointer transition">
-                        <input type="file" id="scan-file-input" accept="image/*" multiple onchange="handleScanFiles(event)" class="hidden">
+                    <!-- API Key & AI Model Status Card -->
+                    <div id="scan-status-card" class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-slate-500 font-medium">Trạng thái Key:</span>
+                            <span id="scan-key-status" class="font-semibold text-slate-600">Chưa kiểm tra</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-slate-500 font-medium">AI Model đang dùng:</span>
+                            <span id="scan-model-status" class="font-semibold text-slate-600 truncate">--</span>
+                        </div>
+                    </div>
+
+                    <label id="scan-dropzone" class="block border-2 border-dashed border-slate-200 bg-slate-50/70 rounded-2xl p-6 text-center opacity-60 pointer-events-none cursor-not-allowed transition">
+                        <input type="file" id="scan-file-input" accept="image/*" multiple onchange="handleScanFiles(event)" class="hidden" disabled>
                         <p class="text-sm font-bold text-indigo-700">Chọn 1 hoặc nhiều ảnh chụp màn hình</p>
-                        <p class="text-xs text-slate-500 mt-1">Hỗ trợ Techcombank, Vietcombank và các app ngân hàng/đầu tư khác</p>
+                        <p id="scan-dropzone-hint" class="text-xs text-slate-500 mt-1">Vui lòng kiểm tra API Key & AI Model thành công trước khi chọn ảnh</p>
                     </label>
 
                     <div id="scan-preview-strip" class="flex flex-wrap gap-2"></div>
@@ -1872,9 +1884,107 @@
         }
 
         // --- AI Screenshot Scan & Confirm ---
+        const GEMINI_MODELS = [
+            { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite', useSchema: true },
+            { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', useSchema: true },
+            { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite', useSchema: true },
+            { id: 'gemma-4-26b-a4b-it', label: 'Gemma 4 (Miễn phí dự phòng)', useSchema: false }
+        ];
         let selectedScanImages = [];
         let scannedProposals = [];
         let scanWarningText = '';
+        let verifiedGeminiKey = '';
+        let verifiedAiModel = null;
+
+        function setScanReadyUI(ready, keyStatusText, keyTone, modelText) {
+            const card = document.getElementById('scan-status-card');
+            const keyEl = document.getElementById('scan-key-status');
+            const modelEl = document.getElementById('scan-model-status');
+            const dropzone = document.getElementById('scan-dropzone');
+            const fileInput = document.getElementById('scan-file-input');
+            const hint = document.getElementById('scan-dropzone-hint');
+
+            if (keyEl) {
+                keyEl.textContent = keyStatusText;
+                keyEl.className = `font-semibold ${keyTone === 'emerald' ? 'text-emerald-700' : keyTone === 'amber' ? 'text-amber-700' : keyTone === 'rose' ? 'text-rose-600' : 'text-slate-600'}`;
+            }
+            if (modelEl) {
+                modelEl.textContent = modelText || '--';
+                modelEl.className = `font-semibold truncate ${ready ? 'text-indigo-700' : 'text-slate-500'}`;
+            }
+            if (card) {
+                card.className = `rounded-xl border px-3.5 py-2.5 text-xs space-y-1 ${keyTone === 'emerald' ? 'border-emerald-200 bg-emerald-50/60' : keyTone === 'amber' ? 'border-amber-200 bg-amber-50/60' : keyTone === 'rose' ? 'border-rose-200 bg-rose-50/60' : 'border-slate-200 bg-slate-50'}`;
+            }
+            if (fileInput) fileInput.disabled = !ready;
+            if (dropzone) {
+                dropzone.className = ready
+                    ? 'block border-2 border-dashed border-indigo-200 hover:border-indigo-400 bg-indigo-50/40 rounded-2xl p-6 text-center cursor-pointer transition'
+                    : 'block border-2 border-dashed border-slate-200 bg-slate-50/70 rounded-2xl p-6 text-center opacity-60 pointer-events-none cursor-not-allowed transition';
+            }
+            if (hint) {
+                hint.textContent = ready
+                    ? 'Hỗ trợ Techcombank, Vietcombank và các app ngân hàng/đầu tư khác'
+                    : 'Vui lòng kiểm tra API Key & AI Model thành công trước khi chọn ảnh';
+            }
+        }
+
+        function onGeminiKeyInputChanged() {
+            const val = (document.getElementById('gemini-api-key-input')?.value || '').trim();
+            if (!val) {
+                verifiedGeminiKey = '';
+                verifiedAiModel = null;
+                setScanReadyUI(false, 'Chưa có API Key', 'slate', '--');
+            } else if (val !== verifiedGeminiKey) {
+                verifiedAiModel = null;
+                setScanReadyUI(false, 'Chưa kiểm tra (bấm Lưu & Kiểm tra)', 'amber', '--');
+            }
+        }
+
+        async function verifyGeminiKeyAndModel(apiKey) {
+            const key = (apiKey || '').trim();
+            if (!key) {
+                verifiedGeminiKey = '';
+                verifiedAiModel = null;
+                setScanReadyUI(false, 'Chưa có API Key', 'slate', '--');
+                return false;
+            }
+            if (!navigator.onLine) {
+                verifiedAiModel = null;
+                setScanReadyUI(false, 'Đang ngoại tuyến (không kiểm tra được)', 'rose', '--');
+                return false;
+            }
+
+            const btn = document.getElementById('btn-verify-gemini-key');
+            if (btn) btn.disabled = true;
+            setScanReadyUI(false, 'Đang kiểm tra Key & Model...', 'amber', 'Đang dò model...');
+
+            try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+                if (!res.ok) {
+                    const errText = await res.text().catch(() => '');
+                    verifiedGeminiKey = '';
+                    verifiedAiModel = null;
+                    setScanReadyUI(false, `Key không hợp lệ (HTTP ${res.status})`, 'rose', '--');
+                    console.warn('Gemini key check failed:', res.status, errText);
+                    return false;
+                }
+                const data = await res.json();
+                const availableNames = new Set((data.models || []).map(m => (m.name || '').replace(/^models\//, '')));
+                const matched = GEMINI_MODELS.find(m => availableNames.has(m.id)) || GEMINI_MODELS[0];
+
+                verifiedGeminiKey = key;
+                verifiedAiModel = matched;
+                setScanReadyUI(true, 'API Key hợp lệ ✓', 'emerald', `${matched.label} (${matched.id})`);
+                return true;
+            } catch (e) {
+                verifiedGeminiKey = '';
+                verifiedAiModel = null;
+                setScanReadyUI(false, 'Lỗi kết nối khi kiểm tra Key', 'rose', '--');
+                return false;
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
 
         function syncGeminiKeyToUI() {
             const key = state.geminiApiKey || localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_API_KEY;
@@ -1893,23 +2003,36 @@
             if (keyInput) keyInput.value = savedKey;
             resetScanModal();
             document.getElementById('scan-modal').classList.remove('hidden');
+            if (savedKey) {
+                verifyGeminiKeyAndModel(savedKey);
+            } else {
+                setScanReadyUI(false, 'Chưa có API Key', 'slate', '--');
+            }
         }
 
-        function saveGeminiKey() {
+        async function saveGeminiKey() {
             const val = document.getElementById('gemini-api-key-input').value.trim();
             if (!val) {
                 localStorage.removeItem(GEMINI_KEY_STORAGE);
                 state.geminiApiKey = '';
                 state.geminiApiKeyUpdatedAt = Date.now();
+                verifiedGeminiKey = '';
+                verifiedAiModel = null;
                 saveState();
+                setScanReadyUI(false, 'Chưa có API Key', 'slate', '--');
                 showToast('Đã xóa Gemini API Key', '⚠️');
+                return;
+            }
+            const ok = await verifyGeminiKeyAndModel(val);
+            if (!ok) {
+                showToast('API Key không hợp lệ hoặc không kết nối được', '⚠️');
                 return;
             }
             localStorage.setItem(GEMINI_KEY_STORAGE, val);
             state.geminiApiKey = val;
             state.geminiApiKeyUpdatedAt = Date.now();
             saveState();
-            showToast(currentUser ? 'Đã lưu Gemini API Key lên tài khoản Google' : 'Đã lưu Gemini API Key trên máy');
+            showToast(`Key hợp lệ! Đang dùng ${verifiedAiModel.label}`);
         }
 
         function resetScanModal() {
@@ -2033,12 +2156,9 @@ Quy tắc bắt buộc:
                 }
             };
 
-            const modelsToTry = [
-                { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite', useSchema: true },
-                { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', useSchema: true },
-                { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite', useSchema: true },
-                { id: 'gemma-4-26b-a4b-it', label: 'Gemma 4 (Miễn phí dự phòng)', useSchema: false }
-            ];
+            const modelsToTry = verifiedAiModel
+                ? [verifiedAiModel, ...GEMINI_MODELS.filter(m => m.id !== verifiedAiModel.id)]
+                : [...GEMINI_MODELS];
 
             try {
                 let parsed = null;
