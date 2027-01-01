@@ -477,7 +477,7 @@
 
                 <!-- Signed out state -->
                 <div id="auth-signed-out-box" class="space-y-2.5">
-                    <p class="text-[11px] text-slate-500 leading-relaxed">Đăng nhập bằng Google để lưu dữ liệu riêng tư trên Firebase Firestore, không bị giới hạn dung lượng như JSONBin.</p>
+                    <p class="text-[11px] text-slate-500 leading-relaxed">Đăng nhập bằng Google để lưu dữ liệu riêng tư trên Firebase Firestore và đồng bộ real-time giữa nhiều thiết bị.</p>
                     <button type="button" onclick="signInWithGoogle()" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-xl shadow-xs active:scale-95 transition cursor-pointer">
                         <svg class="w-4 h-4" viewBox="0 0 24 24">
                             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -502,44 +502,33 @@
                 </div>
 
                 <p id="cloud-sync-info" class="text-[11px] text-slate-500">Đồng bộ gần nhất: chưa đồng bộ.</p>
-                <p class="text-[11px] text-slate-400">Tự động lưu lên Cloud sau 10 giây kể từ lần chỉnh sửa cuối, hoặc ngay khi bạn rời ứng dụng.</p>
+                <p class="text-[11px] text-slate-400">Tự động lưu lên Cloud sau 1 giây kể từ lần chỉnh sửa cuối, đồng bộ real-time khi dùng nhiều thiết bị, và lưu ngay khi rời ứng dụng.</p>
                 <div class="flex flex-wrap gap-2 pt-1">
                     <button type="button" onclick="manualSyncFromCloud(); closeModal('cloud-modal');" class="flex-1 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl cursor-pointer">Tải từ Cloud</button>
                     <button type="button" onclick="pushToCloud(true, false, true); closeModal('cloud-modal');" class="flex-1 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl cursor-pointer">Đẩy lên Cloud</button>
                 </div>
             </div>
-
-            <!-- Legacy JSONBin.io Fallback Config -->
-            <details class="border border-slate-200 rounded-2xl p-3.5 space-y-3">
-                <summary class="text-xs font-semibold text-slate-600 cursor-pointer select-none">Cấu hình dự phòng JSONBin.io (khi chưa đăng nhập Google)</summary>
-                <div class="space-y-2.5 pt-3">
-                    <div>
-                        <label class="block text-xs font-medium text-slate-600 mb-1">X-Master-Key (API Key)</label>
-                        <input type="text" id="cloud-api-key" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-600 mb-1">Bin ID</label>
-                        <input type="text" id="cloud-bin-id" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                    <div class="flex justify-end">
-                        <button type="button" onclick="saveCloudConfig()" class="px-3.5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl cursor-pointer">Lưu cấu hình JSONBin</button>
-                    </div>
-                </div>
-            </details>
         </div>
     </div>
 
-    <!-- Local Rolling Backup Modal -->
+    <!-- Rolling Backup Modal (Local + Cloud) -->
     <div id="backup-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between">
                 <h3 class="text-base font-bold text-slate-900">Khôi phục bản sao lưu gần đây</h3>
                 <button type="button" onclick="closeModal('backup-modal')" class="text-slate-400 hover:text-slate-600 cursor-pointer text-lg">✕</button>
             </div>
-            <p class="text-xs text-slate-500 leading-relaxed">Hệ thống tự động giữ tối đa <strong>5 bản chụp gần nhất</strong> ngay trên thiết bị của bạn (mỗi ngày 1 bản).</p>
-            <div id="backup-list" class="space-y-2 max-h-60 overflow-y-auto"></div>
+            <p class="text-xs text-slate-500 leading-relaxed">Hệ thống tự động giữ tối đa <strong>5 bản chụp gần nhất</strong> trên thiết bị và sao lưu hàng ngày lên <strong>Cloud (Firestore)</strong> khi đã đăng nhập Google.</p>
+            <div id="cloud-backup-section" class="hidden space-y-2">
+                <p class="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">Bản sao lưu trên Cloud (Google)</p>
+                <div id="cloud-backup-list" class="space-y-2 max-h-44 overflow-y-auto"></div>
+            </div>
+            <div class="space-y-2">
+                <p class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Bản sao lưu trên thiết bị</p>
+                <div id="backup-list" class="space-y-2 max-h-48 overflow-y-auto"></div>
+            </div>
             <div class="flex justify-end gap-2 pt-1">
-                <button type="button" onclick="createManualLocalBackup()" class="px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl cursor-pointer">+ Chụp bản mới</button>
+                <button type="button" onclick="createManualBackup()" class="px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl cursor-pointer">+ Chụp bản mới</button>
                 <button type="button" onclick="closeModal('backup-modal')" class="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">Đóng</button>
             </div>
         </div>
@@ -659,20 +648,18 @@
     </div>
 
     <script>
-        // --- Constants & Default Cloud Config ---
+        // --- Constants & Firebase Config ---
         const STORAGE_KEY = 'my_money_simple_data_v2';
         const BACKUPS_KEY = 'my_money_backups_v1';
         const LAST_SYNC_KEY = 'my_money_last_synced_at_v1';
-        const CLOUD_CONFIG_KEY = 'my_money_cloud_config_v1';
+        const LAST_CLOUD_BACKUP_DAY_KEY = 'my_money_last_cloud_backup_day_v1';
         const AUTO_COPY_MONTH_KEY = 'my_money_auto_copied_month_v1';
         const LAST_NOTIF_MONTH_KEY = 'my_money_last_notif_month_v1';
         const LAST_MATURITY_ALERT_KEY = 'my_money_last_maturity_alert_v1';
         const LOCAL_DIRTY_KEY = 'my_money_local_dirty_v1';
         const GEMINI_KEY_STORAGE = 'my_money_gemini_api_key_v1';
-        const CLOUD_DEBOUNCE_MS = 10000; // 10 seconds to reduce JSONBin queries
+        const CLOUD_DEBOUNCE_MS = 1000; // 1 second auto-save after editing
 
-        const DEFAULT_API_KEY = '$2a$10$tkbT5xsWyAqMfpz1ykjF6uUMC6Utc6ajgd6F0JEYTuVOkKjoPVR3a';
-        const DEFAULT_BIN_ID = '6b2e913d27a63f3294d9f13e';
         const DEFAULT_GEMINI_API_KEY = 'AQ.Ab8RN6JyUSVkVsYWXdJ-9TOXgopD1XAp0wIcTIYiU0pN4jtp3A';
 
         const firebaseConfig = {
@@ -688,6 +675,8 @@
         let fbDb = null;
         let currentUser = null;
         let initialAuthHandled = false;
+        let firestoreUnsub = null;
+        let isApplyingRemote = false;
 
         function getCurrentMonthKey() {
             const now = new Date();
@@ -900,9 +889,44 @@
                         inv.type = (inv.name && inv.name.toLowerCase().includes('trái phiếu')) ? 'Trái phiếu' : 'Quỹ';
                     }
                 });
+                const fallbackTs = p.updatedAt || safe.updatedAt || 0;
+                ['cash', 'liabilities', 'savings', 'investments'].forEach(sec => {
+                    p[sec].forEach(item => {
+                        if (typeof item.updatedAt !== 'number') item.updatedAt = fallbackTs;
+                    });
+                });
+                if (typeof p.income.salaryUpdatedAt !== 'number') p.income.salaryUpdatedAt = fallbackTs;
+                if (typeof p.income.rentUpdatedAt !== 'number') p.income.rentUpdatedAt = fallbackTs;
+                p.deletedIds = (p.deletedIds && typeof p.deletedIds === 'object') ? p.deletedIds : {};
                 safe.periods[k] = p;
             });
             return safe;
+        }
+
+        function mergeItemSection(localArr, cloudArr, deletedIds) {
+            const byId = new Map();
+            (cloudArr || []).forEach(item => {
+                if (!item || !item.id) return;
+                const delTs = Number(deletedIds[item.id]) || 0;
+                if (delTs > (Number(item.updatedAt) || 0)) return;
+                byId.set(item.id, JSON.parse(JSON.stringify(item)));
+            });
+            let localNewer = false;
+            (localArr || []).forEach(item => {
+                if (!item || !item.id) return;
+                const lt = Number(item.updatedAt) || 0;
+                const delTs = Number(deletedIds[item.id]) || 0;
+                if (delTs > lt) return;
+                const existing = byId.get(item.id);
+                if (!existing) {
+                    byId.set(item.id, JSON.parse(JSON.stringify(item)));
+                    localNewer = true;
+                } else if (lt > (Number(existing.updatedAt) || 0)) {
+                    byId.set(item.id, JSON.parse(JSON.stringify(item)));
+                    localNewer = true;
+                }
+            });
+            return { list: Array.from(byId.values()), localNewer };
         }
 
         function mergeStatesByPeriod(localState, cloudState) {
@@ -922,22 +946,61 @@
                 } else if (!lp && cp) {
                     merged.periods[k] = JSON.parse(JSON.stringify(cp));
                 } else if (lp && cp) {
-                    const lt = Number(lp.updatedAt) || 0;
-                    const ct = Number(cp.updatedAt) || 0;
-                    if (lt > ct) {
-                        merged.periods[k] = JSON.parse(JSON.stringify(lp));
-                        localNewerCount++;
-                    } else if (ct > lt) {
-                        merged.periods[k] = JSON.parse(JSON.stringify(cp));
+                    const mergedDeleted = {};
+                    const lDel = lp.deletedIds || {};
+                    const cDel = cp.deletedIds || {};
+                    const pruneCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+                    new Set([...Object.keys(lDel), ...Object.keys(cDel)]).forEach(id => {
+                        const ts = Math.max(Number(lDel[id]) || 0, Number(cDel[id]) || 0);
+                        if (ts > pruneCutoff) mergedDeleted[id] = ts;
+                    });
+
+                    let periodLocalNewer = false;
+                    const mp = {
+                        cash: [],
+                        liabilities: [],
+                        savings: [],
+                        investments: [],
+                        income: {
+                            salary: 0,
+                            rent: 0,
+                            salaryUpdatedAt: 0,
+                            rentUpdatedAt: 0
+                        },
+                        deletedIds: mergedDeleted,
+                        updatedAt: Math.max(Number(lp.updatedAt) || 0, Number(cp.updatedAt) || 0)
+                    };
+
+                    ['cash', 'liabilities', 'savings', 'investments'].forEach(sec => {
+                        const res = mergeItemSection(lp[sec], cp[sec], mergedDeleted);
+                        mp[sec] = res.list;
+                        if (res.localNewer) periodLocalNewer = true;
+                    });
+
+                    const lSalTs = Number(lp.income?.salaryUpdatedAt) || Number(lp.updatedAt) || 0;
+                    const cSalTs = Number(cp.income?.salaryUpdatedAt) || Number(cp.updatedAt) || 0;
+                    if (lSalTs > cSalTs) {
+                        mp.income.salary = Number(lp.income?.salary) || 0;
+                        mp.income.salaryUpdatedAt = lSalTs;
+                        periodLocalNewer = true;
                     } else {
-                        // Same timestamp: keep whichever has data if one is empty
-                        if (!isPeriodEmptyObj(lp) && isPeriodEmptyObj(cp)) {
-                            merged.periods[k] = JSON.parse(JSON.stringify(lp));
-                            localNewerCount++;
-                        } else {
-                            merged.periods[k] = JSON.parse(JSON.stringify(cp));
-                        }
+                        mp.income.salary = Number(cp.income?.salary) || 0;
+                        mp.income.salaryUpdatedAt = cSalTs;
                     }
+
+                    const lRentTs = Number(lp.income?.rentUpdatedAt) || Number(lp.updatedAt) || 0;
+                    const cRentTs = Number(cp.income?.rentUpdatedAt) || Number(cp.updatedAt) || 0;
+                    if (lRentTs > cRentTs) {
+                        mp.income.rent = Number(lp.income?.rent) || 0;
+                        mp.income.rentUpdatedAt = lRentTs;
+                        periodLocalNewer = true;
+                    } else {
+                        mp.income.rent = Number(cp.income?.rent) || 0;
+                        mp.income.rentUpdatedAt = cRentTs;
+                    }
+
+                    if (periodLocalNewer) localNewerCount++;
+                    merged.periods[k] = mp;
                 }
             });
 
@@ -977,11 +1040,33 @@
             }
         }
 
-        function openBackupModal() {
+        async function saveCloudBackupIfNeeded(cleanState, force = false) {
+            if (!currentUser || !fbDb || !navigator.onLine) return;
+            const nonEmpty = countNonEmptyPeriods(cleanState);
+            if (nonEmpty === 0) return;
+            const now = new Date();
+            const dayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            if (!force && localStorage.getItem(LAST_CLOUD_BACKUP_DAY_KEY) === dayKey) return;
+
+            const docId = force ? `${dayKey}_${Date.now()}` : dayKey;
+            try {
+                await fbDb.collection('users').doc(currentUser.uid).collection('backups').doc(docId).set({
+                    dayKey,
+                    createdAt: Date.now(),
+                    periodCount: nonEmpty,
+                    data: cleanState
+                });
+                localStorage.setItem(LAST_CLOUD_BACKUP_DAY_KEY, dayKey);
+            } catch (e) {
+                console.warn('saveCloudBackupIfNeeded failed:', e);
+            }
+        }
+
+        async function openBackupModal() {
             const listEl = document.getElementById('backup-list');
             const backups = getRollingBackups();
             if (!backups.length) {
-                listEl.innerHTML = `<p class="text-center text-xs text-slate-400 py-5">Chưa có bản sao lưu tự động nào trên máy.</p>`;
+                listEl.innerHTML = `<p class="text-center text-xs text-slate-400 py-4">Chưa có bản sao lưu tự động nào trên máy.</p>`;
             } else {
                 listEl.innerHTML = backups.map(b => `
                     <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
@@ -993,13 +1078,72 @@
                     </div>
                 `).join('');
             }
+
+            const cloudSec = document.getElementById('cloud-backup-section');
+            const cloudListEl = document.getElementById('cloud-backup-list');
+            if (currentUser && fbDb) {
+                cloudSec.classList.remove('hidden');
+                cloudListEl.innerHTML = `<p class="text-center text-xs text-slate-400 py-3">Đang tải danh sách sao lưu Cloud...</p>`;
+                try {
+                    const snap = await fbDb.collection('users').doc(currentUser.uid).collection('backups')
+                        .orderBy('createdAt', 'desc').limit(5).get();
+                    if (snap.empty) {
+                        cloudListEl.innerHTML = `<p class="text-center text-xs text-slate-400 py-3">Chưa có bản sao lưu nào trên Cloud.</p>`;
+                    } else {
+                        window._cloudBackupsCache = {};
+                        cloudListEl.innerHTML = snap.docs.map(doc => {
+                            const b = doc.data();
+                            window._cloudBackupsCache[doc.id] = b;
+                            return `
+                                <div class="flex items-center justify-between gap-2 bg-indigo-50/50 border border-indigo-200 rounded-xl px-3.5 py-2.5">
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-slate-800 truncate">${formatSyncTime(b.createdAt)}</p>
+                                        <p class="text-[11px] text-indigo-700">${b.periodCount || 0} tháng có dữ liệu</p>
+                                    </div>
+                                    <button type="button" onclick="restoreCloudBackup('${doc.id}')" class="px-3 py-1.5 text-[11px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer shrink-0">Khôi phục</button>
+                                </div>
+                            `;
+                        }).join('');
+                    }
+                } catch (e) {
+                    cloudListEl.innerHTML = `<p class="text-center text-xs text-rose-500 py-3">Không tải được danh sách Cloud backup.</p>`;
+                }
+            } else {
+                cloudSec.classList.add('hidden');
+            }
+
             document.getElementById('backup-modal').classList.remove('hidden');
         }
 
-        function createManualLocalBackup() {
+        async function createManualBackup() {
             saveRollingBackup(true);
+            if (currentUser && fbDb && navigator.onLine) {
+                await saveCloudBackupIfNeeded(JSON.parse(JSON.stringify(state)), true);
+            }
             openBackupModal();
-            showToast('Đã chụp bản sao lưu mới trên máy');
+            showToast('Đã chụp bản sao lưu mới');
+        }
+
+        function restoreCloudBackup(docId) {
+            const found = window._cloudBackupsCache?.[docId];
+            if (!found || !found.data) return;
+            state = normalizeState(found.data);
+            const now = Date.now();
+            state.updatedAt = now;
+            Object.keys(state.periods).forEach(k => {
+                const p = state.periods[k];
+                p.updatedAt = now;
+                ['cash', 'liabilities', 'savings', 'investments'].forEach(sec => {
+                    p[sec].forEach(item => { item.updatedAt = now; });
+                });
+                p.income.salaryUpdatedAt = now;
+                p.income.rentUpdatedAt = now;
+            });
+            ensurePeriod(currentPeriod);
+            saveState();
+            renderAll();
+            closeModal('backup-modal');
+            showToast('Đã khôi phục bản sao lưu từ Cloud');
         }
 
         function restoreBackup(id) {
@@ -1128,13 +1272,14 @@
         // --- CRUD ---
         function addItem(section) {
             const p = ensurePeriod(currentPeriod);
-            const id = section.slice(0, 3) + '_' + Date.now() + '_' + Math.floor(Math.random() * 100);
+            const now = Date.now();
+            const id = section.slice(0, 3) + '_' + now + '_' + Math.floor(Math.random() * 100);
             if (section === 'savings') {
-                p[section].push({ id, name: '', amount: 0, rate: '', maturity: '' });
+                p[section].push({ id, name: '', amount: 0, rate: '', maturity: '', updatedAt: now });
             } else if (section === 'investments') {
-                p[section].push({ id, type: 'Quỹ', name: '', amount: 0, note: '' });
+                p[section].push({ id, type: 'Quỹ', name: '', amount: 0, note: '', updatedAt: now });
             } else {
-                p[section].push({ id, name: '', amount: 0 });
+                p[section].push({ id, name: '', amount: 0, updatedAt: now });
             }
             touchPeriod(currentPeriod);
             saveState();
@@ -1144,6 +1289,8 @@
         function deleteItem(section, id) {
             const p = ensurePeriod(currentPeriod);
             p[section] = p[section].filter(x => x.id !== id);
+            p.deletedIds = p.deletedIds || {};
+            p.deletedIds[id] = Date.now();
             touchPeriod(currentPeriod);
             saveState();
             renderAll();
@@ -1154,6 +1301,7 @@
             const item = p[section].find(x => x.id === id);
             if (!item) return;
             item[field] = isMillion ? parseMillionInput(value) : value;
+            item.updatedAt = Date.now();
             touchPeriod(currentPeriod);
             saveState();
             updateSummaryAndChartsOnly();
@@ -1161,7 +1309,10 @@
 
         function updateIncomeField(field, value) {
             const p = ensurePeriod(currentPeriod);
+            const now = Date.now();
             p.income[field] = parseMillionInput(value);
+            if (field === 'salary') p.income.salaryUpdatedAt = now;
+            if (field === 'rent') p.income.rentUpdatedAt = now;
             touchPeriod(currentPeriod);
             saveState();
             updateSummaryAndChartsOnly();
@@ -1184,7 +1335,7 @@
             showToast('Đã xóa dữ liệu tháng');
         }
 
-        // --- Firebase Auth & Cloud Sync (Firestore + JSONBin fallback) ---
+        // --- Firebase Auth & Real-time Cloud Sync (Firestore) ---
         function initFirebase() {
             if (typeof firebase === 'undefined' || !firebase.apps) return false;
             try {
@@ -1199,7 +1350,15 @@
                     updateAuthUI();
                     if (!initialAuthHandled || userChanged) {
                         initialAuthHandled = true;
-                        autoSyncFromCloud();
+                        stopRealtimeSync();
+                        if (currentUser) {
+                            startRealtimeSync();
+                        } else {
+                            setCloudBadge('Chưa đăng nhập', 'amber');
+                            autoCopyFromPreviousMonthIfNeeded();
+                            renderAll();
+                            checkOverdueSavingsMaturity();
+                        }
                     }
                 });
                 return true;
@@ -1207,6 +1366,88 @@
                 console.warn('Firebase init failed:', e);
                 return false;
             }
+        }
+
+        function stopRealtimeSync() {
+            if (firestoreUnsub) {
+                firestoreUnsub();
+                firestoreUnsub = null;
+            }
+        }
+
+        function startRealtimeSync() {
+            if (!currentUser || !fbDb) return;
+            stopRealtimeSync();
+            const isLocalDirty = localStorage.getItem(LOCAL_DIRTY_KEY) === '1';
+            if (!navigator.onLine) {
+                setCloudBadge(isLocalDirty ? 'Chờ đồng bộ' : 'Offline', isLocalDirty ? 'amber' : 'rose');
+            } else {
+                setCloudBadge('Đang đồng bộ...', 'amber');
+            }
+
+            const docRef = fbDb.collection('users').doc(currentUser.uid);
+            let firstSnapshot = true;
+
+            firestoreUnsub = docRef.onSnapshot((docSnap) => {
+                if (docSnap.metadata.hasPendingWrites) return;
+                if (isApplyingRemote) return;
+                isApplyingRemote = true;
+                try {
+                    if (docSnap.exists) {
+                        const cloudState = normalizeState(docSnap.data());
+                        const { merged, localNewerCount } = mergeStatesByPeriod(state, cloudState);
+                        state = merged;
+                        ensurePeriod(currentPeriod);
+
+                        const stillDirty = localStorage.getItem(LOCAL_DIRTY_KEY) === '1';
+                        if (localNewerCount > 0 || stillDirty) {
+                            saveState(true);
+                            pushToCloud(false);
+                        } else {
+                            localStorage.setItem(LOCAL_DIRTY_KEY, '0');
+                            localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
+                            updateLastSyncedUI();
+                            saveState(true);
+                            setCloudBadge('Online ✓', 'emerald');
+                            saveCloudBackupIfNeeded(JSON.parse(JSON.stringify(state)), false);
+                        }
+                        if (firstSnapshot) {
+                            autoCopyFromPreviousMonthIfNeeded();
+                            renderAll();
+                            checkOverdueSavingsMaturity();
+                        } else {
+                            renderAll(true);
+                        }
+                    } else {
+                        if (countNonEmptyPeriods(state) > 0) {
+                            pushToCloud(false, false, true);
+                        } else {
+                            localStorage.setItem(LOCAL_DIRTY_KEY, '0');
+                            localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
+                            updateLastSyncedUI();
+                            setCloudBadge('Online ✓', 'emerald');
+                        }
+                        if (firstSnapshot) {
+                            autoCopyFromPreviousMonthIfNeeded();
+                            renderAll();
+                            checkOverdueSavingsMaturity();
+                        }
+                    }
+                } finally {
+                    firstSnapshot = false;
+                    isApplyingRemote = false;
+                }
+            }, (err) => {
+                console.warn('Firestore onSnapshot error:', err);
+                const dirty = localStorage.getItem(LOCAL_DIRTY_KEY) === '1';
+                setCloudBadge(dirty ? 'Chờ đồng bộ' : 'Offline', dirty ? 'amber' : 'rose');
+                if (firstSnapshot) {
+                    firstSnapshot = false;
+                    autoCopyFromPreviousMonthIfNeeded();
+                    renderAll();
+                    checkOverdueSavingsMaturity();
+                }
+            });
         }
 
         function updateAuthUI() {
@@ -1299,22 +1540,12 @@
         async function signOutGoogle() {
             if (!fbAuth) return;
             try {
+                stopRealtimeSync();
                 await fbAuth.signOut();
                 showToast('Đã đăng xuất tài khoản Google');
             } catch (e) {
                 showToast('Không thể đăng xuất', '⚠️');
             }
-        }
-
-        function getCloudConfig() {
-            try {
-                const raw = localStorage.getItem(CLOUD_CONFIG_KEY);
-                if (raw) {
-                    const c = JSON.parse(raw);
-                    if (c.apiKey && c.binId) return c;
-                }
-            } catch (e) {}
-            return { apiKey: DEFAULT_API_KEY, binId: DEFAULT_BIN_ID };
         }
 
         function setCloudBadge(text, color) {
@@ -1336,81 +1567,16 @@
         }
 
         function openCloudModal() {
-            const cfg = getCloudConfig();
-            document.getElementById('cloud-api-key').value = cfg.apiKey;
-            document.getElementById('cloud-bin-id').value = cfg.binId;
+            updateAuthUI();
             updateLastSyncedUI();
             document.getElementById('cloud-modal').classList.remove('hidden');
-        }
-
-        function saveCloudConfig() {
-            const apiKey = document.getElementById('cloud-api-key').value.trim();
-            const binId = document.getElementById('cloud-bin-id').value.trim();
-            if (!apiKey || !binId) {
-                showToast('Vui lòng nhập đầy đủ API Key & Bin ID', '⚠️');
-                return;
-            }
-            localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify({ apiKey, binId }));
-            closeModal('cloud-modal');
-            showToast('Đã lưu cấu hình Cloud');
-            manualSyncFromCloud();
         }
 
         async function autoSyncFromCloud() {
             const isLocalDirty = localStorage.getItem(LOCAL_DIRTY_KEY) === '1';
 
-            // 1. Priority: Firebase Firestore when signed in with Google
-            if (currentUser && fbDb) {
-                if (!navigator.onLine) {
-                    setCloudBadge(isLocalDirty ? 'Chờ đồng bộ' : 'Offline', isLocalDirty ? 'amber' : 'rose');
-                    autoCopyFromPreviousMonthIfNeeded();
-                    renderAll();
-                    checkOverdueSavingsMaturity();
-                    return;
-                }
-
-                setCloudBadge('Đang đồng bộ...', 'amber');
-                try {
-                    const docRef = fbDb.collection('users').doc(currentUser.uid);
-                    const docSnap = await docRef.get();
-                    if (docSnap.exists) {
-                        const cloudState = normalizeState(docSnap.data());
-                        const { merged, localNewerCount } = mergeStatesByPeriod(state, cloudState);
-                        state = merged;
-                        ensurePeriod(currentPeriod);
-
-                        if (localNewerCount > 0 || isLocalDirty) {
-                            saveState(true);
-                            await pushToCloud(false);
-                        } else {
-                            localStorage.setItem(LOCAL_DIRTY_KEY, '0');
-                            localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
-                            updateLastSyncedUI();
-                            saveState(true);
-                            setCloudBadge('Online ✓', 'emerald');
-                        }
-                    } else if (countNonEmptyPeriods(state) > 0) {
-                        // First time signing in: migrate existing local data to Firestore
-                        await pushToCloud(false, false, true);
-                    } else {
-                        localStorage.setItem(LOCAL_DIRTY_KEY, '0');
-                        localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
-                        updateLastSyncedUI();
-                        setCloudBadge('Online ✓', 'emerald');
-                    }
-                } catch (e) {
-                    console.warn('Firestore fetch failed:', e);
-                    setCloudBadge(isLocalDirty ? 'Chờ đồng bộ' : 'Offline', isLocalDirty ? 'amber' : 'rose');
-                }
-                autoCopyFromPreviousMonthIfNeeded();
-                renderAll();
-                checkOverdueSavingsMaturity();
-                return;
-            }
-
-            // 2. Fallback: JSONBin.io when not signed in with Google
-            const { apiKey, binId } = getCloudConfig();
-            if (!apiKey || !binId) {
+            if (!currentUser || !fbDb) {
+                setCloudBadge('Chưa đăng nhập', 'amber');
                 autoCopyFromPreviousMonthIfNeeded();
                 renderAll();
                 checkOverdueSavingsMaturity();
@@ -1427,13 +1593,10 @@
 
             setCloudBadge('Đang đồng bộ...', 'amber');
             try {
-                const res = await fetch(`https://api.jsonbin.io/v3/b/${binId}/latest`, {
-                    headers: { 'X-Master-Key': apiKey }
-                });
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                const data = await res.json();
-                if (data && data.record) {
-                    const cloudState = normalizeState(data.record);
+                const docRef = fbDb.collection('users').doc(currentUser.uid);
+                const docSnap = await docRef.get();
+                if (docSnap.exists) {
+                    const cloudState = normalizeState(docSnap.data());
                     const { merged, localNewerCount } = mergeStatesByPeriod(state, cloudState);
                     state = merged;
                     ensurePeriod(currentPeriod);
@@ -1447,10 +1610,18 @@
                         updateLastSyncedUI();
                         saveState(true);
                         setCloudBadge('Online ✓', 'emerald');
+                        saveCloudBackupIfNeeded(JSON.parse(JSON.stringify(state)), false);
                     }
+                } else if (countNonEmptyPeriods(state) > 0) {
+                    await pushToCloud(false, false, true);
+                } else {
+                    localStorage.setItem(LOCAL_DIRTY_KEY, '0');
+                    localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
+                    updateLastSyncedUI();
+                    setCloudBadge('Online ✓', 'emerald');
                 }
             } catch (e) {
-                console.warn('Cloud fetch failed:', e);
+                console.warn('Firestore fetch failed:', e);
                 setCloudBadge(isLocalDirty ? 'Chờ đồng bộ' : 'Offline', isLocalDirty ? 'amber' : 'rose');
             }
             autoCopyFromPreviousMonthIfNeeded();
@@ -1459,11 +1630,23 @@
         }
 
         async function manualSyncFromCloud() {
+            if (!currentUser) {
+                openCloudModal();
+                showToast('Vui lòng đăng nhập Google để đồng bộ Cloud', '⚠️');
+                return;
+            }
             await autoSyncFromCloud();
             showToast('Đã đồng bộ dữ liệu với Cloud');
         }
 
         async function pushToCloud(showMessage = false, isKeepAlive = false, forceOverwrite = false) {
+            if (!currentUser || !fbDb) {
+                if (showMessage) {
+                    openCloudModal();
+                    showToast('Vui lòng đăng nhập Google để lưu lên Cloud', '⚠️');
+                }
+                return;
+            }
             if (!navigator.onLine) {
                 setCloudBadge('Chờ đồng bộ', 'amber');
                 if (showMessage) showToast('Đang ngoại tuyến — đã lưu tạm trên máy', '⚠️');
@@ -1485,52 +1668,43 @@
             const snapshotTime = Number(state.updatedAt) || 0;
             if (!isKeepAlive) setCloudBadge('Đang lưu...', 'amber');
 
-            // 1. Priority: Firebase Firestore when signed in with Google
-            if (currentUser && fbDb) {
-                try {
-                    const cleanState = JSON.parse(JSON.stringify(state));
-                    await fbDb.collection('users').doc(currentUser.uid).set(cleanState);
-                    if ((Number(state.updatedAt) || 0) <= snapshotTime) {
-                        localStorage.setItem(LOCAL_DIRTY_KEY, '0');
-                        localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
-                        updateLastSyncedUI();
-                        setCloudBadge('Online ✓', 'emerald');
-                    }
-                    if (showMessage) showToast('Đã lưu dữ liệu lên Google Cloud (Firestore)');
-                } catch (e) {
-                    console.warn('Firestore push failed:', e);
-                    if (!isKeepAlive) setCloudBadge('Chờ đồng bộ', 'amber');
-                    if (showMessage) showToast('Chưa lưu được lên Firestore — dữ liệu đã lưu trên máy', '⚠️');
-                }
-                return;
-            }
-
-            // 2. Fallback: JSONBin.io
-            const { apiKey, binId } = getCloudConfig();
-            if (!apiKey || !binId) return;
-
             try {
-                const res = await fetch(`https://api.jsonbin.io/v3/b/${binId}`, {
-                    method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Master-Key': apiKey
-                    },
-                    body: JSON.stringify(state),
-                    keepalive: Boolean(isKeepAlive)
-                });
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                if ((Number(state.updatedAt) || 0) <= snapshotTime) {
+                const docRef = fbDb.collection('users').doc(currentUser.uid);
+                let finalMergedState = null;
+
+                if (forceOverwrite) {
+                    finalMergedState = JSON.parse(JSON.stringify(state));
+                    await docRef.set(finalMergedState);
+                } else {
+                    // Atomic transaction: merge with latest remote state so concurrent edits never overwrite each other
+                    await fbDb.runTransaction(async (tx) => {
+                        const remoteSnap = await tx.get(docRef);
+                        const localCopy = JSON.parse(JSON.stringify(state));
+                        if (remoteSnap.exists) {
+                            const cloudState = normalizeState(remoteSnap.data());
+                            const { merged } = mergeStatesByPeriod(localCopy, cloudState);
+                            finalMergedState = JSON.parse(JSON.stringify(merged));
+                        } else {
+                            finalMergedState = localCopy;
+                        }
+                        tx.set(docRef, finalMergedState);
+                    });
+                }
+
+                if (finalMergedState && (Number(state.updatedAt) || 0) <= snapshotTime) {
+                    state = normalizeState(finalMergedState);
                     localStorage.setItem(LOCAL_DIRTY_KEY, '0');
                     localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
                     updateLastSyncedUI();
+                    saveState(true);
                     setCloudBadge('Online ✓', 'emerald');
+                    saveCloudBackupIfNeeded(finalMergedState, false);
                 }
-                if (showMessage) showToast('Đã lưu dữ liệu lên Cloud');
+                if (showMessage) showToast('Đã lưu dữ liệu lên Google Cloud (Firestore)');
             } catch (e) {
-                console.warn('Cloud push failed:', e);
+                console.warn('Firestore push failed:', e);
                 if (!isKeepAlive) setCloudBadge('Chờ đồng bộ', 'amber');
-                if (showMessage) showToast('Chưa kết nối được Cloud — dữ liệu đã lưu an toàn trên máy', '⚠️');
+                if (showMessage) showToast('Chưa lưu được lên Firestore — dữ liệu đã lưu trên máy', '⚠️');
             }
         }
 
@@ -1947,20 +2121,22 @@ Quy tắc bắt buộc:
 
         function applyScannedItems() {
             const p = ensurePeriod(currentPeriod);
+            const now = Date.now();
             let updatedCount = 0;
             scannedProposals.filter(x => x.checked && Number(x.amount) > 0).forEach(item => {
                 const section = ['cash', 'liabilities', 'savings', 'investments'].includes(item.section) ? item.section : 'cash';
                 const existing = findExistingMatch(section, item.name, item.type);
                 if (existing) {
                     existing.amount = Math.round(Number(item.amount) || 0);
+                    existing.updatedAt = now;
                 } else {
-                    const id = section.slice(0, 3) + '_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+                    const id = section.slice(0, 3) + '_' + now + '_' + Math.floor(Math.random() * 1000);
                     if (section === 'savings') {
-                        p[section].push({ id, name: item.name, amount: Math.round(Number(item.amount) || 0), rate: '', maturity: '' });
+                        p[section].push({ id, name: item.name, amount: Math.round(Number(item.amount) || 0), rate: '', maturity: '', updatedAt: now });
                     } else if (section === 'investments') {
-                        p[section].push({ id, type: item.type || 'Quỹ', name: item.name, amount: Math.round(Number(item.amount) || 0), note: '' });
+                        p[section].push({ id, type: item.type || 'Quỹ', name: item.name, amount: Math.round(Number(item.amount) || 0), note: '', updatedAt: now });
                     } else {
-                        p[section].push({ id, name: item.name, amount: Math.round(Number(item.amount) || 0) });
+                        p[section].push({ id, name: item.name, amount: Math.round(Number(item.amount) || 0), updatedAt: now });
                     }
                 }
                 updatedCount++;
@@ -1978,7 +2154,14 @@ Quy tắc bắt buộc:
         }
 
         // --- Rendering ---
-        function renderAll() {
+        function renderAll(preserveActive = false) {
+            const activeEl = preserveActive ? document.activeElement : null;
+            const activeIsInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'SELECT');
+            if (activeIsInput) {
+                // While the user is actively typing on this device, only refresh totals/charts without destroying DOM focus
+                updateSummaryAndChartsOnly();
+                return;
+            }
             document.getElementById('period-label').textContent = formatPeriodLabel(currentPeriod);
             const p = ensurePeriod(currentPeriod);
 
