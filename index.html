@@ -885,7 +885,12 @@
                 p.savings = Array.isArray(p.savings) ? p.savings : [];
                 p.investments = Array.isArray(p.investments) ? p.investments : [];
                 p.income = (p.income && typeof p.income === 'object')
-                    ? { salary: Number(p.income.salary) || 0, rent: Number(p.income.rent) || 0 }
+                    ? {
+                        salary: Number(p.income.salary) || 0,
+                        rent: Number(p.income.rent) || 0,
+                        salaryUpdatedAt: p.income.salaryUpdatedAt,
+                        rentUpdatedAt: p.income.rentUpdatedAt
+                    }
                     : { salary: 0, rent: 0 };
                 p.updatedAt = typeof p.updatedAt === 'number' ? p.updatedAt : (safe.updatedAt || 0);
                 // Merge legacy bonds into investments automatically
@@ -1220,15 +1225,31 @@
         }
 
         function saveState(skipCloud = false) {
+            const payload = JSON.stringify(state);
             try {
                 if (!skipCloud) {
                     state.updatedAt = Date.now();
                     localStorage.setItem(LOCAL_DIRTY_KEY, '1');
                 }
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                localStorage.setItem(STORAGE_KEY, payload);
                 saveRollingBackup(false);
             } catch (e) {
                 console.error('saveState error:', e);
+                if (e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014)) {
+                    try {
+                        const backups = getRollingBackups().slice(0, 2);
+                        localStorage.setItem(BACKUPS_KEY, JSON.stringify(backups));
+                        localStorage.setItem(STORAGE_KEY, payload);
+                    } catch (_) {
+                        try {
+                            localStorage.removeItem(BACKUPS_KEY);
+                            localStorage.setItem(STORAGE_KEY, payload);
+                        } catch (err2) {
+                            console.error('saveState retry failed:', err2);
+                            showToast('Bộ nhớ trình duyệt đầy — hãy xuất file sao lưu (.json)', '⚠️');
+                        }
+                    }
+                }
             }
             if (!skipCloud) {
                 if (!navigator.onLine) {
@@ -1380,6 +1401,14 @@
                 }
                 fbAuth = firebase.auth();
                 fbDb = firebase.firestore();
+                fbAuth.getRedirectResult().catch((err) => {
+                    console.warn('Google redirect sign-in error:', err);
+                    if (err && err.code === 'auth/unauthorized-domain') {
+                        showToast('Domain chưa được thêm vào Authorized domains trên Firebase', '⚠️');
+                    } else if (err && err.message) {
+                        showToast(`Lỗi đăng nhập Google: ${err.message}`, '⚠️');
+                    }
+                });
                 fbAuth.onAuthStateChanged((user) => {
                     const userChanged = (currentUser?.uid || null) !== (user?.uid || null);
                     currentUser = user || null;
@@ -1775,15 +1804,41 @@
             reader.onload = (e) => {
                 try {
                     const parsed = JSON.parse(e.target.result);
-                    state = normalizeState(parsed);
+                    if (!parsed || typeof parsed !== 'object' || !parsed.periods || typeof parsed.periods !== 'object' || Array.isArray(parsed.periods)) {
+                        throw new Error('INVALID_FORMAT');
+                    }
+                    const nextState = normalizeState(parsed);
+                    if (countNonEmptyPeriods(nextState) === 0) {
+                        throw new Error('EMPTY_BACKUP');
+                    }
+                    if (countNonEmptyPeriods(state) > 0) {
+                        const ok = confirm('Nhập file sao lưu sẽ thay thế dữ liệu hiện tại trên máy. Bạn có muốn tiếp tục?');
+                        if (!ok) return;
+                    }
+                    const now = Date.now();
+                    nextState.updatedAt = now;
+                    Object.keys(nextState.periods).forEach(k => {
+                        const p = nextState.periods[k];
+                        p.updatedAt = now;
+                        ['cash', 'liabilities', 'savings', 'investments'].forEach(sec => {
+                            p[sec].forEach(item => { item.updatedAt = now; });
+                        });
+                        p.income.salaryUpdatedAt = now;
+                        p.income.rentUpdatedAt = now;
+                    });
+                    state = nextState;
                     ensurePeriod(currentPeriod);
                     saveState();
                     renderAll();
                     showToast('Đã nhập file sao lưu thành công');
                 } catch (err) {
-                    showToast('File không hợp lệ', '⚠️');
+                    const msg = err && err.message === 'EMPTY_BACKUP'
+                        ? 'File sao lưu không có dữ liệu tháng nào'
+                        : 'File không đúng định dạng sao lưu MyMoney';
+                    showToast(msg, '⚠️');
                 }
             };
+            reader.onerror = () => showToast('Không thể đọc file đã chọn', '⚠️');
             reader.readAsText(file);
             event.target.value = '';
         }
@@ -1940,6 +1995,21 @@
             }
         }
 
+        async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                return await fetch(url, { ...options, signal: controller.signal });
+            } catch (e) {
+                if (e && e.name === 'AbortError') {
+                    throw new Error('Hết thời gian chờ kết nối mạng');
+                }
+                throw e;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
         async function verifyGeminiKeyAndModel(apiKey) {
             const key = (apiKey || '').trim();
             if (!key) {
@@ -1959,7 +2029,7 @@
             setScanReadyUI(false, 'Đang kiểm tra Key & Model...', 'amber', 'Đang dò model...');
 
             try {
-                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+                const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, {}, 10000);
                 if (!res.ok) {
                     let errDetail = `HTTP ${res.status}`;
                     try {
@@ -2221,11 +2291,11 @@ Quy tắc bắt buộc:
                         contents: [{ role: 'user', parts }],
                         generationConfig: m.useSchema ? payload.generationConfig : { responseMimeType: 'application/json' }
                     };
-                    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m.id}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+                    const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${m.id}:generateContent?key=${encodeURIComponent(apiKey)}`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(reqBody)
-                    });
+                    }, 45000);
                     if (res.ok) {
                         localStorage.setItem(GEMINI_KEY_STORAGE, apiKey);
                         if (state.geminiApiKey !== apiKey) {
@@ -2875,6 +2945,14 @@ Quy tắc bắt buộc:
                 header.classList.remove('scrolled');
             }
         }, { passive: true });
+
+        window.addEventListener('error', (event) => {
+            console.error('Unhandled error:', event.error || event.message);
+        });
+
+        window.addEventListener('unhandledrejection', (event) => {
+            console.error('Unhandled rejection:', event.reason);
+        });
 
         window.onload = function () {
             currentPeriod = getCurrentMonthKey();
