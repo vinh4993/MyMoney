@@ -1961,11 +1961,17 @@
             try {
                 const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
                 if (!res.ok) {
-                    const errText = await res.text().catch(() => '');
+                    let errDetail = `HTTP ${res.status}`;
+                    try {
+                        const errJson = await res.json();
+                        if (errJson?.error?.message) {
+                            errDetail = `HTTP ${res.status}: ${errJson.error.message.slice(0, 70)}`;
+                        }
+                    } catch (_) {}
                     verifiedGeminiKey = '';
                     verifiedAiModel = null;
-                    setScanReadyUI(false, `Key không hợp lệ (HTTP ${res.status})`, 'rose', '--');
-                    console.warn('Gemini key check failed:', res.status, errText);
+                    setScanReadyUI(false, `Key không hợp lệ (${errDetail})`, 'rose', '--');
+                    console.warn('Gemini key check failed:', res.status, errDetail);
                     return false;
                 }
                 const data = await res.json();
@@ -2053,35 +2059,80 @@
             btnAnalyze.disabled = true;
         }
 
+        function compressImageForAI(dataUrl, fallbackMime) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 1600;
+                    let w = img.naturalWidth || img.width;
+                    let h = img.naturalHeight || img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w >= h) {
+                            h = Math.round(h * (maxDim / w));
+                            w = maxDim;
+                        } else {
+                            w = Math.round(w * (maxDim / h));
+                            h = maxDim;
+                        }
+                    }
+                    try {
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const jpegUrl = canvas.toDataURL('image/jpeg', 0.85);
+                        resolve({ mimeType: 'image/jpeg', data: jpegUrl.split(',')[1], preview: jpegUrl });
+                    } catch (_) {
+                        resolve({ mimeType: fallbackMime || 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl });
+                    }
+                };
+                img.onerror = () => {
+                    resolve({ mimeType: fallbackMime || 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl });
+                };
+                img.src = dataUrl;
+            });
+        }
+
         function handleScanFiles(event) {
             const files = Array.from(event.target.files || []);
             if (!files.length) return;
             selectedScanImages = [];
             const strip = document.getElementById('scan-preview-strip');
             strip.innerHTML = '';
+            const btnAnalyze = document.getElementById('btn-scan-analyze');
+            if (btnAnalyze) btnAnalyze.disabled = true;
 
-            let loaded = 0;
+            let processed = 0;
             files.forEach(file => {
                 const reader = new FileReader();
-                reader.onload = (e) => {
-                    const dataUrl = e.target.result;
-                    const base64 = dataUrl.split(',')[1];
-                    selectedScanImages.push({
-                        mimeType: file.type || 'image/jpeg',
-                        data: base64,
-                        preview: dataUrl
-                    });
-                    const img = document.createElement('img');
-                    img.src = dataUrl;
-                    img.className = 'w-16 h-20 object-cover rounded-lg border border-slate-200 shadow-xs';
-                    strip.appendChild(img);
-                    loaded++;
-                    if (loaded === files.length) {
-                        document.getElementById('btn-scan-analyze').disabled = false;
+                reader.onload = async (e) => {
+                    try {
+                        const dataUrl = e.target.result;
+                        const compressed = await compressImageForAI(dataUrl, file.type || 'image/jpeg');
+                        if (compressed && compressed.data) {
+                            selectedScanImages.push(compressed);
+                            const img = document.createElement('img');
+                            img.src = compressed.preview;
+                            img.className = 'w-16 h-20 object-cover rounded-lg border border-slate-200 shadow-xs';
+                            strip.appendChild(img);
+                        }
+                    } finally {
+                        processed++;
+                        if (processed === files.length && btnAnalyze) {
+                            btnAnalyze.disabled = selectedScanImages.length === 0;
+                        }
+                    }
+                };
+                reader.onerror = () => {
+                    processed++;
+                    if (processed === files.length && btnAnalyze) {
+                        btnAnalyze.disabled = selectedScanImages.length === 0;
                     }
                 };
                 reader.readAsDataURL(file);
             });
+            event.target.value = '';
         }
 
         async function analyzeSelectedScreenshots() {
